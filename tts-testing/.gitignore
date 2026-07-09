@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+option1/node_modules/
+
+# Environment variables (secrets)
+.env
+option1/.env
+
+# Local TTS model artifacts (large, generated/downloaded)
+option1/.venv/
+option1/models/
+option1/bin/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp

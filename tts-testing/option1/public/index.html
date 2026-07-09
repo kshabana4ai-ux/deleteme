@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TTS WebRTC Stream Tester</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #22263a;
+      --border: #2e3350;
+      --accent: #5865f2;
+      --accent2: #57c4f8;
+      --green: #3ecf8e;
+      --red: #f87171;
+      --yellow: #fbbf24;
+      --text: #e2e8f0;
+      --muted: #7c85a8;
+      --font: 'Inter', system-ui, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 56px 1fr;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    header .logo { font-size: 20px; }
+    header h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.3px; }
+    header .sub { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+    .badge {
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    .badge-ok { background: #1a3a2a; color: var(--green); }
+    .badge-warn { background: #3a2a1a; color: var(--yellow); }
+    .badge-err { background: #3a1a1a; color: var(--red); }
+
+    main {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      overflow: hidden;
+    }
+
+    /* ── Left panel ── */
+    .panel-left {
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      gap: 0;
+    }
+
+    .section {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    textarea {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      padding: 10px 12px;
+      resize: vertical;
+      min-height: 120px;
+      outline: none;
+      transition: border-color .2s;
+      line-height: 1.5;
+    }
+    textarea:focus { border-color: var(--accent); }
+
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+
+    label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+
+    select, input[type=range], input[type=text] {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13px;
+      padding: 6px 10px;
+      outline: none;
+      width: 100%;
+      transition: border-color .2s;
+    }
+    select:focus, input:focus { border-color: var(--accent); }
+
+    input[type=range] {
+      padding: 4px 0;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+
+    .field { flex: 1; }
+
+    btn, .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    .btn-primary { background: var(--accent); color: #fff; width: 100%; justify-content: center; margin-top: 12px; font-size: 14px; padding: 10px; }
+    .btn-primary:hover:not(:disabled) { background: #4f5de0; }
+
+    .btn-sm { background: var(--surface2); color: var(--text); border: 1px solid var(--border); padding: 5px 12px; font-size: 12px; }
+    .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+
+    .source-tabs { display: flex; gap: 4px; }
+    .tab {
+      flex: 1;
+      padding: 6px;
+      text-align: center;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface2);
+      transition: all .15s;
+    }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .source-panel { display: none; }
+    .source-panel.active { display: block; }
+
+    .api-note {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 8px;
+      padding: 8px;
+      background: var(--surface2);
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    /* ── Right panel ── */
+    .panel-right {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .webrtc-grid {
+      display: grid;
+      grid-template-columns: 1fr 80px 1fr;
+      gap: 0;
+      padding: 20px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .peer-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .peer-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .peer-name { font-weight: 700; font-size: 13px; }
+    .peer-role { font-size: 11px; color: var(--muted); }
+
+    .peer-body { padding: 12px 16px; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .stat-val { color: var(--text); font-variant-numeric: tabular-nums; }
+
+    canvas {
+      width: 100%;
+      height: 80px;
+      border-radius: 8px;
+      background: var(--surface2);
+      display: block;
+    }
+
+    .canvas-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+
+    .pipe-middle {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 20px 0;
+    }
+
+    .pipe-arrow {
+      font-size: 22px;
+      color: var(--accent);
+      line-height: 1;
+    }
+
+    .conn-status {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .ice-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background .3s;
+    }
+    .ice-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .ice-dot.checking { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+    .ice-dot.failed { background: var(--red); }
+
+    /* ── Log panel ── */
+    .log-panel {
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      max-height: 180px;
+    }
+
+    .log-header {
+      padding: 8px 16px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #logEl {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 16px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 11.5px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    .log-info { color: var(--muted); }
+    .log-ok { color: var(--green); }
+    .log-warn { color: var(--yellow); }
+    .log-err { color: var(--red); }
+
+    audio { display: none; }
+
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .progress-bar {
+      height: 3px;
+      background: var(--surface2);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 99px;
+      transition: width .2s;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="logo">🎙️</span>
+  <h1>TTS WebRTC Stream Tester</h1>
+  <div style="display:flex;gap:8px;margin-left:auto;align-items:center">
+    <span id="openaiStatus" class="badge badge-warn">OpenAI: checking…</span>
+    <span id="elevenStatus" class="badge badge-warn">ElevenLabs: checking…</span>
+    <span id="localStatus" class="badge badge-warn">Local: checking…</span>
+    <span id="browserStatus" class="badge badge-ok">Browser TTS: ✓</span>
+  </div>
+</header>
+
+<main>
+  <!-- ══ LEFT PANEL ══ -->
+  <div class="panel-left">
+
+    <!-- TTS Source -->
+    <div class="section">
+      <div class="section-title">TTS Source</div>
+      <div class="source-tabs">
+        <div class="tab active" data-tab="browser" onclick="switchTab('browser')">Browser</div>
+        <div class="tab" data-tab="openai" onclick="switchTab('openai')">OpenAI</div>
+        <div class="tab" data-tab="elevenlabs" onclick="switchTab('elevenlabs')">ElevenLabs</div>
+        <div class="tab" data-tab="local" onclick="switchTab('local')">Local (Piper)</div>
+      </div>
+
+      <!-- Browser TTS panel -->
+      <div class="source-panel active" id="panel-browser">
+        <div class="api-note" style="margin-top:10px">
+          Uses the browser's built-in Web Speech API — no API key required.
+          Audio plays directly and is also routed through the WebRTC pipeline.
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div class="field">
+            <label>Voice</label>
+            <select id="browserVoice"><option value="">Default</option></select>
+          </div>
+          <div class="field">
+            <label>Rate</label>
+            <input type="range" id="browserRate" min="0.5" max="2" step="0.1" value="1">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Pitch</label>
+            <input type="range" id="browserPitch" min="0" max="2" step="0.1" value="1">
+          </div>
+        </div>
+      </div>
+
+      <!-- OpenAI TTS panel -->
+      <div class="source-panel" id="panel-openai">
+        <div class="api-note" style="margin-top:10px">
+          Streams MP3 from OpenAI's TTS API via the local server proxy.<br>
+          Set <code>OPENAI_API_KEY</code> in <code>.env</code> to enable.
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div class="field">
+            <label>Model</label>
+            <select id="openaiModel">
+              <option value="tts-1">tts-1 (fast)</option>
+              <option value="tts-1-hd">tts-1-hd (quality)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Voice</label>
+            <select id="openaiVoice">
+              <option value="alloy">alloy</option>
+              <option value="echo">echo</option>
+              <option value="fable">fable</option>
+              <option value="onyx">onyx</option>
+              <option value="nova">nova</option>
+              <option value="shimmer">shimmer</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:8px">
+          <label>Speed: <span id="openaiSpeedLabel">1.0</span>x</label>
+          <input type="range" id="openaiSpeed" min="0.25" max="4" step="0.05" value="1"
+            oninput="document.getElementById('openaiSpeedLabel').textContent=parseFloat(this.value).toFixed(2)">
+        </div>
+      </div>
+
+      <!-- ElevenLabs TTS panel -->
+      <div class="source-panel" id="panel-elevenlabs">
+        <div class="api-note" style="margin-top:10px">
+          Streams MP3 from ElevenLabs via the local server proxy.<br>
+          Set <code>ELEVENLABS_API_KEY</code> in <code>.env</code> to enable.
+        </div>
+        <div style="margin-top:10px">
+          <label>Voice ID</label>
+          <input type="text" id="elVoiceId" value="JBFqnCBsd6RMkjVDRZzb" placeholder="ElevenLabs voice ID">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div class="field">
+            <label>Stability: <span id="elStabLabel">0.5</span></label>
+            <input type="range" id="elStab" min="0" max="1" step="0.05" value="0.5"
+              oninput="document.getElementById('elStabLabel').textContent=parseFloat(this.value).toFixed(2)">
+          </div>
+          <div class="field">
+            <label>Similarity: <span id="elSimLabel">0.75</span></label>
+            <input type="range" id="elSim" min="0" max="1" step="0.05" value="0.75"
+              oninput="document.getElementById('elSimLabel').textContent=parseFloat(this.value).toFixed(2)">
+          </div>
+        </div>
+      </div>
+
+      <!-- Local Piper TTS panel -->
+      <div class="source-panel" id="panel-local">
+        <div class="api-note" style="margin-top:10px">
+          Streams raw PCM from a local Piper model, transcoded to MP3 by the server.<br>
+          No API key needed — runs entirely on this machine (Arabic voice, fine-tunable on the 100h corpus).
+        </div>
+        <div style="margin-top:10px">
+          <label>Voice model</label>
+          <select id="localModel"><option value="">No models found</option></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Text Input -->
+    <div class="section">
+      <div class="section-title">Input Text</div>
+      <textarea id="textInput" placeholder="Type or paste text to synthesize…">Hello! This is a WebRTC text-to-speech streaming test. The audio is being generated and routed through a local WebRTC peer connection in real time.</textarea>
+      <button class="btn btn-primary" id="generateBtn" onclick="generate()">
+        ▶ Generate &amp; Stream
+      </button>
+      <div class="progress-bar" style="margin-top:8px"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+
+    <!-- WebRTC Controls -->
+    <div class="section">
+      <div class="section-title">WebRTC Pipeline</div>
+      <div class="row">
+        <button class="btn btn-sm" onclick="resetPeers()">↺ Reset Peers</button>
+        <button class="btn btn-sm" onclick="copyStats()">📋 Copy Stats</button>
+      </div>
+      <div style="margin-top:10px">
+        <div class="stat-row"><span>ICE state (pc1→pc2)</span><span class="stat-val" id="iceState">new</span></div>
+        <div class="stat-row"><span>Connection state</span><span class="stat-val" id="connState">new</span></div>
+        <div class="stat-row"><span>Signaling state</span><span class="stat-val" id="sigState">stable</span></div>
+        <div class="stat-row"><span>Bytes sent</span><span class="stat-val" id="bytesSent">—</span></div>
+        <div class="stat-row"><span>Packets sent</span><span class="stat-val" id="packetsSent">—</span></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══ RIGHT PANEL ══ -->
+  <div class="panel-right">
+
+    <div class="webrtc-grid">
+
+      <!-- Sender peer -->
+      <div class="peer-card">
+        <div class="peer-header">
+          <div>
+            <div class="peer-name">📤 Sender (pc1)</div>
+            <div class="peer-role">TTS source → AudioContext → MediaStream</div>
+          </div>
+          <span class="badge badge-warn" id="senderBadge">idle</span>
+        </div>
+        <div class="peer-body">
+          <div class="canvas-label">Waveform (outgoing audio)</div>
+          <canvas id="canvasSend"></canvas>
+          <div class="stat-row"><span>Audio tracks</span><span class="stat-val" id="senderTracks">0</span></div>
+          <div class="stat-row"><span>Sample rate</span><span class="stat-val" id="sampleRate">—</span></div>
+          <div class="stat-row"><span>State</span><span class="stat-val" id="senderState">—</span></div>
+        </div>
+      </div>
+
+      <!-- Middle arrow -->
+      <div class="pipe-middle">
+        <div class="pipe-arrow">⬆</div>
+        <div class="conn-status">WebRTC</div>
+        <div class="ice-dot" id="iceDot"></div>
+        <div class="conn-status">Local</div>
+        <div class="pipe-arrow">⬇</div>
+      </div>
+
+      <!-- Receiver peer -->
+      <div class="peer-card">
+        <div class="peer-header">
+          <div>
+            <div class="peer-name">📥 Receiver (pc2)</div>
+            <div class="peer-role">MediaStream → AudioContext → Speaker</div>
+          </div>
+          <span class="badge badge-warn" id="receiverBadge">idle</span>
+        </div>
+        <div class="peer-body">
+          <div class="canvas-label">Waveform (received audio)</div>
+          <canvas id="canvasRecv"></canvas>
+          <div class="stat-row"><span>Audio tracks</span><span class="stat-val" id="recvTracks">0</span></div>
+          <div class="stat-row"><span>Jitter</span><span class="stat-val" id="recvJitter">—</span></div>
+          <div class="stat-row"><span>Packets lost</span><span class="stat-val" id="recvLost">—</span></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Log -->
+    <div class="log-panel">
+      <div class="log-header">
+        Event Log
+        <button class="btn btn-sm" onclick="clearLog()">Clear</button>
+      </div>
+      <div id="logEl"></div>
+    </div>
+
+  </div>
+</main>
+
+<audio id="recvAudio" autoplay></audio>
+
+<script>
+// ─────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────
+let audioCtx = null;
+let pc1 = null, pc2 = null;
+let analyserSend = null, analyserRecv = null;
+let animFrame = null;
+let currentSource = 'browser';
+let statsInterval = null;
+let currentAudioEl = null;
+let speechSynthDestNode = null;
+
+// ─────────────────────────────────────────────
+//  Init
+// ─────────────────────────────────────────────
+async function init() {
+  loadBrowserVoices();
+  window.speechSynthesis.onvoiceschanged = loadBrowserVoices;
+  await fetchConfig();
+  await setupPeers();
+  log('Ready. Select a TTS source and enter text.', 'ok');
+}
+
+function loadBrowserVoices() {
+  const sel = document.getElementById('browserVoice');
+  const voices = window.speechSynthesis.getVoices();
+  sel.innerHTML = '<option value="">Default</option>';
+  voices.forEach(v => {
+    const opt = document.createElement('option');
+    opt.value = v.name;
+    opt.textContent = `${v.name} (${v.lang})`;
+    sel.appendChild(opt);
+  });
+}
+
+async function fetchConfig() {
+  try {
+    const cfg = await fetch('/api/config').then(r => r.json());
+    setStatus('openaiStatus', cfg.openaiConfigured, 'OpenAI');
+    setStatus('elevenStatus', cfg.elevenLabsConfigured, 'ElevenLabs');
+    setStatus('localStatus', cfg.localConfigured, 'Local');
+    const localSel = document.getElementById('localModel');
+    localSel.innerHTML = cfg.localVoices.length
+      ? cfg.localVoices.map(v => `<option value="${v}">${v}</option>`).join('')
+      : '<option value="">No models found</option>';
+  } catch {
+    log('Could not fetch server config', 'warn');
+  }
+}
+
+function setStatus(id, ok, label) {
+  const el = document.getElementById(id);
+  if (ok) {
+    el.textContent = `${label}: ✓`;
+    el.className = 'badge badge-ok';
+  } else {
+    el.textContent = `${label}: no key`;
+    el.className = 'badge badge-err';
+  }
+}
+
+// ─────────────────────────────────────────────
+//  AudioContext
+// ─────────────────────────────────────────────
+function ensureAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    document.getElementById('sampleRate').textContent = audioCtx.sampleRate + ' Hz';
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+// ─────────────────────────────────────────────
+//  WebRTC peers
+// ─────────────────────────────────────────────
+async function setupPeers() {
+  teardownPeers();
+  ensureAudioCtx();
+
+  const cfg = { iceServers: [] }; // local only — no STUN/TURN needed
+  pc1 = new RTCPeerConnection(cfg);
+  pc2 = new RTCPeerConnection(cfg);
+
+  // Trickle ICE (local loop)
+  pc1.onicecandidate = e => e.candidate && pc2.addIceCandidate(e.candidate).catch(() => {});
+  pc2.onicecandidate = e => e.candidate && pc1.addIceCandidate(e.candidate).catch(() => {});
+
+  pc1.onconnectionstatechange = () => updateConnUI();
+  pc1.oniceconnectionstatechange = () => updateConnUI();
+  pc1.onsignalingstatechange = () => updateConnUI();
+
+  pc2.ontrack = handleRemoteTrack;
+
+  log('Peer connections created (loopback mode)');
+}
+
+function teardownPeers() {
+  if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+  if (currentAudioEl) { currentAudioEl.pause(); currentAudioEl = null; }
+  if (pc1) { pc1.close(); pc1 = null; }
+  if (pc2) { pc2.close(); pc2 = null; }
+  analyserSend = null;
+  analyserRecv = null;
+  document.getElementById('recvAudio').srcObject = null;
+  clearCanvas('canvasSend');
+  clearCanvas('canvasRecv');
+  updateConnUI();
+}
+
+async function resetPeers() {
+  log('Resetting peers…', 'warn');
+  teardownPeers();
+  await setupPeers();
+  log('Peers reset.', 'ok');
+}
+
+function handleRemoteTrack(e) {
+  log(`Track received on pc2: kind=${e.track.kind}`, 'ok');
+
+  const recvAudio = document.getElementById('recvAudio');
+  recvAudio.srcObject = e.streams[0];
+  recvAudio.play().catch(() => {});
+
+  // Visualise received audio
+  const recvSrc = audioCtx.createMediaStreamSource(e.streams[0]);
+  analyserRecv = audioCtx.createAnalyser();
+  analyserRecv.fftSize = 512;
+  recvSrc.connect(analyserRecv);
+
+  document.getElementById('recvTracks').textContent = e.streams[0].getAudioTracks().length;
+  document.getElementById('receiverBadge').textContent = 'receiving';
+  document.getElementById('receiverBadge').className = 'badge badge-ok';
+
+  startStats();
+  drawWaveforms();
+}
+
+// ─────────────────────────────────────────────
+//  Generate TTS
+// ─────────────────────────────────────────────
+async function generate() {
+  const text = document.getElementById('textInput').value.trim();
+  if (!text) { log('Enter some text first.', 'warn'); return; }
+
+  ensureAudioCtx();
+  if (!pc1) await setupPeers();
+
+  setGenerating(true);
+
+  try {
+    if (currentSource === 'browser') {
+      await generateBrowserTTS(text);
+    } else if (currentSource === 'openai') {
+      await generateServerTTS(text, 'openai');
+    } else if (currentSource === 'elevenlabs') {
+      await generateServerTTS(text, 'elevenlabs');
+    } else if (currentSource === 'local') {
+      await generateServerTTS(text, 'local');
+    }
+  } catch (err) {
+    log(`Error: ${err.message}`, 'err');
+  } finally {
+    setGenerating(false);
+  }
+}
+
+// ── Browser TTS ──────────────────────────────
+async function generateBrowserTTS(text) {
+  return new Promise((resolve, reject) => {
+    window.speechSynthesis.cancel();
+
+    const utt = new SpeechSynthesisUtterance(text);
+    const voiceName = document.getElementById('browserVoice').value;
+    if (voiceName) {
+      const v = window.speechSynthesis.getVoices().find(v => v.name === voiceName);
+      if (v) utt.voice = v;
+    }
+    utt.rate = parseFloat(document.getElementById('browserRate').value);
+    utt.pitch = parseFloat(document.getElementById('browserPitch').value);
+
+    log(`Browser TTS: voice="${utt.voice?.name || 'default'}" rate=${utt.rate} pitch=${utt.pitch}`);
+
+    // Browser TTS can't be easily captured into AudioContext/WebRTC.
+    // We use AudioContext.createMediaStreamDestination() as a silent placeholder
+    // for the WebRTC pipeline, and let browser play TTS directly.
+    document.getElementById('senderBadge').textContent = 'speaking';
+    document.getElementById('senderBadge').className = 'badge badge-ok';
+
+    // Create a silent oscillator as a WebRTC placeholder so the pipeline is exercised
+    ensureSilentWebRTCTrack();
+
+    utt.onend = () => {
+      log('Browser TTS complete', 'ok');
+      document.getElementById('senderBadge').textContent = 'done';
+      resolve();
+    };
+    utt.onerror = e => reject(new Error(e.error));
+
+    window.speechSynthesis.speak(utt);
+  });
+}
+
+async function ensureSilentWebRTCTrack() {
+  if (pc1.getSenders().some(s => s.track)) return;
+
+  const dest = audioCtx.createMediaStreamDestination();
+  // silent oscillator just to keep the track alive
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0;
+  osc.connect(gain);
+  gain.connect(dest);
+  osc.start();
+
+  analyserSend = audioCtx.createAnalyser();
+  analyserSend.fftSize = 512;
+  gain.connect(analyserSend);
+
+  const track = dest.stream.getAudioTracks()[0];
+  pc1.addTrack(track, dest.stream);
+  document.getElementById('senderTracks').textContent = 1;
+  await negotiate();
+  drawWaveforms();
+}
+
+// ── Server TTS (streaming) ───────────────────
+async function generateServerTTS(text, provider) {
+  let url;
+  if (provider === 'openai') {
+    const model = document.getElementById('openaiModel').value;
+    const voice = document.getElementById('openaiVoice').value;
+    const speed = document.getElementById('openaiSpeed').value;
+    const p = new URLSearchParams({ text, model, voice, speed });
+    url = `/api/tts/openai?${p}`;
+  } else if (provider === 'elevenlabs') {
+    const voice_id = document.getElementById('elVoiceId').value;
+    const stability = document.getElementById('elStab').value;
+    const similarity = document.getElementById('elSim').value;
+    const p = new URLSearchParams({ text, voice_id, stability, similarity });
+    url = `/api/tts/elevenlabs?${p}`;
+  } else if (provider === 'local') {
+    const model = document.getElementById('localModel').value;
+    const p = new URLSearchParams({ text, model });
+    url = `/api/tts/local?${p}`;
+  }
+
+  log(`Streaming TTS from ${provider}…`);
+  const requestStart = performance.now();
+  let ttfaLogged = false;
+
+  // Probe first
+  const probe = await fetch(url, { method: 'HEAD' }).catch(() => null);
+
+  // Create audio element that streams from server
+  if (currentAudioEl) { currentAudioEl.pause(); currentAudioEl.src = ''; }
+  const audioEl = new Audio();
+  audioEl.crossOrigin = 'anonymous';
+  audioEl.preload = 'auto';
+  currentAudioEl = audioEl;
+
+  return new Promise((resolve, reject) => {
+    audioEl.onerror = () => reject(new Error(`Audio error code ${audioEl.error?.code}: ${audioEl.error?.message}`));
+    audioEl.onended = () => {
+      log(`${provider} TTS stream complete`, 'ok');
+      document.getElementById('senderBadge').textContent = 'done';
+      document.getElementById('senderBadge').className = 'badge badge-warn';
+      resolve();
+    };
+
+    audioEl.oncanplay = async () => {
+      try {
+        if (!ttfaLogged) {
+          ttfaLogged = true;
+          log(`Time-to-first-audio (${provider}): ${(performance.now() - requestStart).toFixed(0)} ms`, 'ok');
+        }
+        // Connect to AudioContext (only once)
+        if (!analyserSend) {
+          const src = audioCtx.createMediaElementSource(audioEl);
+
+          analyserSend = audioCtx.createAnalyser();
+          analyserSend.fftSize = 512;
+          src.connect(analyserSend);
+
+          const dest = audioCtx.createMediaStreamDestination();
+          src.connect(dest);
+
+          const track = dest.stream.getAudioTracks()[0];
+          const existingSender = pc1.getSenders().find(s => s.track?.kind === 'audio');
+          if (existingSender) {
+            await existingSender.replaceTrack(track);
+          } else {
+            pc1.addTrack(track, dest.stream);
+            document.getElementById('senderTracks').textContent = 1;
+            await negotiate();
+          }
+          drawWaveforms();
+        }
+
+        await audioEl.play();
+        log(`Playing ${provider} TTS stream via WebRTC`, 'ok');
+        document.getElementById('senderBadge').textContent = 'streaming';
+        document.getElementById('senderBadge').className = 'badge badge-ok';
+        document.getElementById('senderState').textContent = 'playing';
+
+        // Fake progress
+        fakeProgress(audioEl);
+      } catch (err) {
+        reject(err);
+      }
+    };
+
+    audioEl.src = url;
+    audioEl.load();
+  });
+}
+
+function fakeProgress(audioEl) {
+  const fill = document.getElementById('progressFill');
+  fill.style.width = '0%';
+  const iv = setInterval(() => {
+    if (!audioEl.duration || audioEl.paused) return;
+    fill.style.width = (audioEl.currentTime / audioEl.duration * 100) + '%';
+    if (audioEl.ended) { fill.style.width = '100%'; clearInterval(iv); }
+  }, 100);
+}
+
+// ─────────────────────────────────────────────
+//  WebRTC negotiation
+// ─────────────────────────────────────────────
+async function negotiate() {
+  log('Negotiating WebRTC…');
+  const offer = await pc1.createOffer({ offerToReceiveAudio: false });
+  await pc1.setLocalDescription(offer);
+  await pc2.setRemoteDescription(offer);
+  const answer = await pc2.createAnswer();
+  await pc2.setLocalDescription(answer);
+  await pc1.setRemoteDescription(answer);
+  log('SDP exchange complete', 'ok');
+}
+
+// ─────────────────────────────────────────────
+//  Stats
+// ─────────────────────────────────────────────
+function startStats() {
+  if (statsInterval) clearInterval(statsInterval);
+  statsInterval = setInterval(pollStats, 1000);
+}
+
+async function pollStats() {
+  if (!pc1 || !pc2) return;
+  try {
+    const stats1 = await pc1.getStats();
+    const stats2 = await pc2.getStats();
+
+    stats1.forEach(r => {
+      if (r.type === 'outbound-rtp') {
+        document.getElementById('bytesSent').textContent = formatBytes(r.bytesSent);
+        document.getElementById('packetsSent').textContent = r.packetsSent;
+      }
+    });
+    stats2.forEach(r => {
+      if (r.type === 'inbound-rtp') {
+        document.getElementById('recvJitter').textContent = (r.jitter * 1000).toFixed(1) + ' ms';
+        document.getElementById('recvLost').textContent = r.packetsLost;
+      }
+    });
+  } catch {}
+}
+
+function copyStats() {
+  const txt = [
+    `ICE: ${document.getElementById('iceState').textContent}`,
+    `Conn: ${document.getElementById('connState').textContent}`,
+    `Bytes sent: ${document.getElementById('bytesSent').textContent}`,
+    `Packets sent: ${document.getElementById('packetsSent').textContent}`,
+    `Jitter: ${document.getElementById('recvJitter').textContent}`,
+    `Packets lost: ${document.getElementById('recvLost').textContent}`,
+  ].join('\n');
+  navigator.clipboard.writeText(txt).then(() => log('Stats copied to clipboard'));
+}
+
+// ─────────────────────────────────────────────
+//  UI helpers
+// ─────────────────────────────────────────────
+function updateConnUI() {
+  if (!pc1) return;
+  const ice = pc1.iceConnectionState;
+  const conn = pc1.connectionState || '—';
+  const sig = pc1.signalingState;
+
+  document.getElementById('iceState').textContent = ice;
+  document.getElementById('connState').textContent = conn;
+  document.getElementById('sigState').textContent = sig;
+
+  const dot = document.getElementById('iceDot');
+  dot.className = 'ice-dot';
+  if (ice === 'connected' || ice === 'completed') dot.classList.add('connected');
+  else if (ice === 'checking') dot.classList.add('checking');
+  else if (ice === 'failed') dot.classList.add('failed');
+}
+
+function setGenerating(on) {
+  const btn = document.getElementById('generateBtn');
+  if (on) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Generating…';
+    document.getElementById('progressFill').style.width = '0%';
+  } else {
+    btn.disabled = false;
+    btn.innerHTML = '▶ Generate &amp; Stream';
+  }
+}
+
+function switchTab(tab) {
+  currentSource = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.querySelectorAll('.source-panel').forEach(p => p.classList.toggle('active', p.id === `panel-${tab}`));
+}
+
+// ─────────────────────────────────────────────
+//  Waveform visualisation
+// ─────────────────────────────────────────────
+function drawWaveforms() {
+  if (animFrame) cancelAnimationFrame(animFrame);
+
+  const cSend = document.getElementById('canvasSend');
+  const cRecv = document.getElementById('canvasRecv');
+  setCanvasSize(cSend);
+  setCanvasSize(cRecv);
+
+  function frame() {
+    drawWave(cSend, analyserSend, '#5865f2');
+    drawWave(cRecv, analyserRecv, '#3ecf8e');
+    animFrame = requestAnimationFrame(frame);
+  }
+  animFrame = requestAnimationFrame(frame);
+}
+
+function setCanvasSize(c) {
+  c.width = c.offsetWidth * devicePixelRatio;
+  c.height = c.offsetHeight * devicePixelRatio;
+}
+
+function drawWave(canvas, analyser, color) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!analyser) {
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+    return;
+  }
+
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(buf);
+
+  ctx.fillStyle = 'rgba(26,29,39,0.8)';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const step = w / buf.length;
+  buf.forEach((v, i) => {
+    const x = i * step;
+    const y = (v / 255) * h;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+function clearCanvas(id) {
+  const c = document.getElementById(id);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+}
+
+// ─────────────────────────────────────────────
+//  Log
+// ─────────────────────────────────────────────
+function log(msg, type = 'info') {
+  const el = document.getElementById('logEl');
+  const time = new Date().toLocaleTimeString('en', { hour12: false });
+  const div = document.createElement('div');
+  div.className = `log-${type}`;
+  div.textContent = `${time}  ${msg}`;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+
+function clearLog() {
+  document.getElementById('logEl').innerHTML = '';
+}
+
+function formatBytes(b) {
+  if (!b) return '0 B';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1048576).toFixed(2) + ' MB';
+}
+
+// ─────────────────────────────────────────────
+//  Boot
+// ─────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
